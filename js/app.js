@@ -123,35 +123,6 @@ function storageContentTypeForBlob(blob) {
 
 /** Set when eligibility is passed; submitSurvey requires this so the main form cannot be sent without screening. */
 const SCREENING_PASS_STORAGE_KEY = 'research_survey_screening_passed';
-/** Set when the participant agrees to the informed consent letter. */
-const CONSENT_PASS_STORAGE_KEY = 'research_survey_consent_agreed';
-/** Set after they confirm a UI language and leave the language picker. */
-const LANGUAGE_CHOSEN_STORAGE_KEY = 'research_survey_language_chosen';
-
-function uiT(key) {
-  if (window.SurveyI18n && typeof window.SurveyI18n.t === 'function') {
-    return window.SurveyI18n.t(key);
-  }
-  return key;
-}
-
-function applyUiLanguage() {
-  if (window.SurveyI18n && typeof window.SurveyI18n.apply === 'function') {
-    window.SurveyI18n.apply();
-  }
-}
-
-function getSurveyLanguage() {
-  if (window.SurveyI18n && typeof window.SurveyI18n.getLang === 'function') {
-    return window.SurveyI18n.getLang();
-  }
-  return 'en';
-}
-
-function showLangSwitcher() {
-  var el = document.getElementById('lang-switch');
-  if (el) el.classList.add('is-visible');
-}
 
 function initSupabase() {
   if (!window.supabase || typeof window.supabase.createClient !== 'function') {
@@ -217,11 +188,11 @@ function setMainSurveyUploadStatus(q, kind) {
   el.className = 'main-survey-audio-status';
   if (kind === 'uploading') {
     el.classList.add('main-survey-audio-status--uploading');
-    el.textContent = uiT('uploading');
+    el.textContent = 'Uploading…';
     el.hidden = false;
   } else if (kind === 'saved') {
     el.classList.add('main-survey-audio-status--saved');
-    el.textContent = uiT('saved');
+    el.textContent = 'Saved';
     el.hidden = false;
   } else {
     el.textContent = '';
@@ -232,7 +203,7 @@ function setMainSurveyUploadStatus(q, kind) {
 /** Uploads to Storage only; stores public URL on `mainSurveyUploadedAudioUrls[qNum]` for submitSurvey. */
 function runMainSurveyUploadAfterStop(qNum, blob) {
   if (!supabaseClient) {
-    showError(uiT('errNotConnected'));
+    showError('Survey is not connected. Check Supabase settings in js/app.js.');
     return;
   }
   setMainSurveyUploadStatus(qNum, 'uploading');
@@ -245,7 +216,7 @@ function runMainSurveyUploadAfterStop(qNum, blob) {
       console.error('[Main survey] audio upload:', err);
       mainSurveyUploadedAudioUrls[qNum] = '';
       setMainSurveyUploadStatus(qNum, 'clear');
-      showError(uiT('errUpload'));
+      showError('Could not upload your recording. Please try recording again.');
     });
 }
 
@@ -338,14 +309,14 @@ function setRecordButtonIdle(q) {
   const btn = document.querySelector('.record-btn[data-q="' + q + '"]');
   if (!btn) return;
   btn.classList.remove('recording');
-  btn.textContent = uiT('recordAnswer');
+  btn.textContent = 'Record answer';
 }
 
 function setRecordButtonActive(q) {
   const btn = document.querySelector('.record-btn[data-q="' + q + '"]');
   if (!btn) return;
   btn.classList.add('recording');
-  btn.textContent = uiT('recordingStop');
+  btn.textContent = 'Recording... Tap to Stop';
   mainSurveyUploadedAudioUrls[q] = '';
   setMainSurveyUploadStatus(q, 'clear');
 }
@@ -353,7 +324,7 @@ function setRecordButtonActive(q) {
 function resetAllRecordButtons() {
   document.querySelectorAll('.record-btn[data-q]').forEach(function (b) {
     b.classList.remove('recording');
-    b.textContent = uiT('recordAnswer');
+    b.textContent = 'Record answer';
   });
   applyRecordingLock(null, false);
 }
@@ -372,22 +343,15 @@ function showError(msg) {
 function showSubmissionSuccessView() {
   try {
     sessionStorage.removeItem(SCREENING_PASS_STORAGE_KEY);
-    sessionStorage.removeItem(CONSENT_PASS_STORAGE_KEY);
   } catch (e) {}
   const survey = document.getElementById('survey-container');
   const success = document.getElementById('success-screen');
-  const langPhase = document.getElementById('language-phase');
   const phase = document.getElementById('screening-phase');
-  const consent = document.getElementById('consent-phase');
   const ineligible = document.getElementById('screening-ineligible');
-  const declined = document.getElementById('consent-declined');
   if (survey) survey.classList.add('is-hidden');
   if (success) success.classList.add('is-visible');
-  if (langPhase) langPhase.classList.add('is-hidden');
   if (phase) phase.classList.add('is-hidden');
-  if (consent) consent.classList.add('is-hidden');
   if (ineligible) ineligible.classList.remove('is-visible');
-  if (declined) declined.classList.remove('is-visible');
   window.scrollTo(0, 0);
 }
 
@@ -548,7 +512,6 @@ async function persistScreeningScreenout() {
   try {
     const extras = await buildScreeningRowExtras();
     const row = Object.assign({}, extras, {
-      survey_language: getSurveyLanguage(),
       submitted_at: new Date().toISOString(),
     });
     let draftId = null;
@@ -574,116 +537,28 @@ async function persistScreeningScreenout() {
 async function showScreeningIneligible() {
   try {
     sessionStorage.removeItem(SCREENING_PASS_STORAGE_KEY);
-    sessionStorage.removeItem(CONSENT_PASS_STORAGE_KEY);
   } catch (e) {}
-  const langPhase = document.getElementById('language-phase');
   const phase = document.getElementById('screening-phase');
-  const consent = document.getElementById('consent-phase');
   const survey = document.getElementById('survey-container');
   const bad = document.getElementById('screening-ineligible');
-  const declined = document.getElementById('consent-declined');
-  if (langPhase) langPhase.classList.add('is-hidden');
   if (phase) phase.classList.add('is-hidden');
-  if (consent) consent.classList.add('is-hidden');
   if (survey) survey.classList.add('is-hidden');
   if (bad) bad.classList.add('is-visible');
-  if (declined) declined.classList.remove('is-visible');
   await persistScreeningScreenout();
   window.scrollTo(0, 0);
 }
 
-function showConsentAfterScreening() {
+function showSurveyAfterScreening() {
   try {
     sessionStorage.setItem(SCREENING_PASS_STORAGE_KEY, '1');
-    sessionStorage.removeItem(CONSENT_PASS_STORAGE_KEY);
   } catch (e) {}
-  const langPhase = document.getElementById('language-phase');
   const phase = document.getElementById('screening-phase');
-  const consent = document.getElementById('consent-phase');
   const survey = document.getElementById('survey-container');
   const bad = document.getElementById('screening-ineligible');
-  const declined = document.getElementById('consent-declined');
-  if (langPhase) langPhase.classList.add('is-hidden');
   if (phase) phase.classList.add('is-hidden');
-  if (consent) consent.classList.remove('is-hidden');
-  if (survey) survey.classList.add('is-hidden');
-  if (bad) bad.classList.remove('is-visible');
-  if (declined) declined.classList.remove('is-visible');
-  const box = document.getElementById('consent-agree-checkbox');
-  if (box) box.checked = false;
-  updateConsentContinueButton();
-  window.scrollTo(0, 0);
-}
-
-function showSurveyAfterConsent() {
-  try {
-    sessionStorage.setItem(CONSENT_PASS_STORAGE_KEY, '1');
-  } catch (e) {}
-  const langPhase = document.getElementById('language-phase');
-  const phase = document.getElementById('screening-phase');
-  const consent = document.getElementById('consent-phase');
-  const survey = document.getElementById('survey-container');
-  const declined = document.getElementById('consent-declined');
-  if (langPhase) langPhase.classList.add('is-hidden');
-  if (phase) phase.classList.add('is-hidden');
-  if (consent) consent.classList.add('is-hidden');
   if (survey) survey.classList.remove('is-hidden');
-  if (declined) declined.classList.remove('is-visible');
+  if (bad) bad.classList.remove('is-visible');
   window.scrollTo(0, 0);
-}
-
-function showConsentDeclined() {
-  try {
-    sessionStorage.removeItem(CONSENT_PASS_STORAGE_KEY);
-  } catch (e) {}
-  const langPhase = document.getElementById('language-phase');
-  const phase = document.getElementById('screening-phase');
-  const consent = document.getElementById('consent-phase');
-  const survey = document.getElementById('survey-container');
-  const declined = document.getElementById('consent-declined');
-  if (langPhase) langPhase.classList.add('is-hidden');
-  if (phase) phase.classList.add('is-hidden');
-  if (consent) consent.classList.add('is-hidden');
-  if (survey) survey.classList.add('is-hidden');
-  if (declined) declined.classList.add('is-visible');
-  window.scrollTo(0, 0);
-}
-
-function isConsentChecked() {
-  const box = document.getElementById('consent-agree-checkbox');
-  return !!(box && box.checked);
-}
-
-function updateConsentContinueButton() {
-  const btn = document.getElementById('consent-continue-btn');
-  if (!btn) return;
-  const ok = isConsentChecked();
-  if (ok) {
-    btn.removeAttribute('disabled');
-    btn.setAttribute('aria-disabled', 'false');
-  } else {
-    btn.disabled = true;
-    btn.setAttribute('aria-disabled', 'true');
-  }
-}
-
-function bindConsentPhase() {
-  const box = document.getElementById('consent-agree-checkbox');
-  const continueBtn = document.getElementById('consent-continue-btn');
-  const declineBtn = document.getElementById('consent-decline-btn');
-  if (box) {
-    box.addEventListener('change', updateConsentContinueButton);
-  }
-  if (continueBtn) {
-    continueBtn.addEventListener('click', function () {
-      if (!isConsentChecked()) return;
-      showSurveyAfterConsent();
-    });
-  }
-  if (declineBtn) {
-    declineBtn.addEventListener('click', showConsentDeclined);
-  }
-  updateConsentContinueButton();
 }
 
 function bindScreeningRadios() {
@@ -786,7 +661,7 @@ async function submitSurvey(ev) {
   ev.preventDefault();
 
   if (!supabaseClient) {
-    showError(uiT('errNotConnected'));
+    showError('Survey is not connected. Check Supabase settings in js/app.js.');
     return;
   }
 
@@ -795,16 +670,7 @@ async function submitSurvey(ev) {
     screeningPassed = sessionStorage.getItem(SCREENING_PASS_STORAGE_KEY) === '1';
   } catch (e) {}
   if (!screeningPassed) {
-    showError(uiT('errScreening'));
-    return;
-  }
-
-  let consentPassed = false;
-  try {
-    consentPassed = sessionStorage.getItem(CONSENT_PASS_STORAGE_KEY) === '1';
-  } catch (e) {}
-  if (!consentPassed) {
-    showError(uiT('errConsent'));
+    showError('You must complete the eligibility screening and qualify before you can submit this survey.');
     return;
   }
 
@@ -822,7 +688,7 @@ async function submitSurvey(ev) {
   if (modalitySelectVal === 'other') {
     primaryModalityValue = document.getElementById('primary_modality_other').value.trim();
     if (!primaryModalityValue) {
-      showError(uiT('errOtherModality'));
+      showError('Please specify your primary modality when you select Other.');
       submitBtn.disabled = false;
       return;
     }
@@ -845,20 +711,22 @@ async function submitSurvey(ev) {
     const text = getResponseText(qi);
     const hasAudio = !!recordedBlobs['q' + qi];
     if (mode === 'text') {
-      if (!text) missing.push('Q' + qi + ' (' + uiT('writtenAnswer') + ')');
+      if (!text) missing.push('Q' + qi + ' (written answer)');
       if (hasAudio) mixed.push('Q' + qi);
     } else {
-      if (!hasAudio) missing.push('Q' + qi + ' (' + uiT('voiceRecording') + ')');
+      if (!hasAudio) missing.push('Q' + qi + ' (voice recording)');
       if (text) mixed.push('Q' + qi);
     }
   }
   if (mixed.length) {
-    showError(uiT('errMixedPrefix') + mixed.join(', '));
+    showError(
+      'Each question must be answered with either writing or voice only — please fix: ' + mixed.join(', ')
+    );
     submitBtn.disabled = false;
     return;
   }
   if (missing.length) {
-    showError(uiT('errMissingPrefix') + missing.join('; '));
+    showError('Please complete every question: ' + missing.join('; '));
     submitBtn.disabled = false;
     return;
   }
@@ -867,7 +735,7 @@ async function submitSurvey(ev) {
   const qAudioUrls = { 1: '', 2: '', 3: '', 4: '', 5: '' };
 
   const submitLabelDefault = submitBtn.textContent;
-  submitBtn.textContent = uiT('submitting');
+  submitBtn.textContent = 'Submitting…';
 
   let screeningExtras;
   try {
@@ -892,7 +760,7 @@ async function submitSurvey(ev) {
   } catch (err) {
     console.error('[Supabase storage] upload exception:', err);
     const msg = err && err.message ? err.message : String(err);
-    showError(uiT('errAudioUploadPrefix') + msg);
+    showError('Audio upload failed: ' + msg);
     submitBtn.disabled = false;
     submitBtn.textContent = submitLabelDefault;
     return;
@@ -923,7 +791,6 @@ async function submitSurvey(ev) {
     q3_audio_url: String(qAudioUrls[3] || mainSurveyUploadedAudioUrls[3] || '').trim(),
     q4_audio_url: String(qAudioUrls[4] || mainSurveyUploadedAudioUrls[4] || '').trim(),
     q5_audio_url: String(qAudioUrls[5] || mainSurveyUploadedAudioUrls[5] || '').trim(),
-    survey_language: getSurveyLanguage(),
     submitted_at: new Date().toISOString(),
   });
 
@@ -942,19 +809,6 @@ async function submitSurvey(ev) {
   }
 
   if (error) {
-    var errMsg = (error.message || '') + '';
-    if (/survey_language/i.test(errMsg)) {
-      console.warn('[Supabase] survey_language column missing; retrying without it');
-      delete row.survey_language;
-      if (draftRowId) {
-        error = (await supabaseClient.from('research_responses').update(row).eq('id', draftRowId)).error;
-      } else {
-        error = (await supabaseClient.from('research_responses').insert([row])).error;
-      }
-    }
-  }
-
-  if (error) {
     console.error('[Supabase] save research_responses failed:', error, {
       message: error.message,
       details: error.details,
@@ -963,7 +817,7 @@ async function submitSurvey(ev) {
       payloadKeys: Object.keys(row),
       draftRowId: draftRowId,
     });
-    showError(uiT('errSubmitPrefix') + (error.message || error));
+    showError('Submission error: ' + (error.message || error));
     submitBtn.disabled = false;
     submitBtn.textContent = submitLabelDefault;
     return;
@@ -997,107 +851,8 @@ function bindScreeningProceedButton() {
   if (!btn) return;
   btn.addEventListener('click', function () {
     if (!canProceedFromScreening()) return;
-    showConsentAfterScreening();
+    showSurveyAfterScreening();
   });
-}
-
-function markLanguageChosen() {
-  try {
-    sessionStorage.setItem(LANGUAGE_CHOSEN_STORAGE_KEY, '1');
-  } catch (e) {}
-}
-
-function showScreeningAfterLanguage() {
-  markLanguageChosen();
-  showLangSwitcher();
-  var langPhase = document.getElementById('language-phase');
-  var screening = document.getElementById('screening-phase');
-  if (langPhase) langPhase.classList.add('is-hidden');
-  if (screening) screening.classList.remove('is-hidden');
-  applyUiLanguage();
-  window.scrollTo(0, 0);
-}
-
-function bindLanguagePhase() {
-  var continueBtn = document.getElementById('language-continue-btn');
-  document.querySelectorAll('.language-choice-btn').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var code = btn.getAttribute('data-lang') || 'en';
-      document.querySelectorAll('.language-choice-btn').forEach(function (b) {
-        b.classList.toggle('is-selected', b === btn);
-      });
-      if (window.SurveyI18n) window.SurveyI18n.setLang(code);
-      if (continueBtn) {
-        continueBtn.removeAttribute('disabled');
-        continueBtn.setAttribute('aria-disabled', 'false');
-      }
-    });
-  });
-  if (continueBtn) {
-    continueBtn.addEventListener('click', function () {
-      if (continueBtn.getAttribute('aria-disabled') === 'true') return;
-      showScreeningAfterLanguage();
-    });
-  }
-  var switcher = document.getElementById('lang-switch-select');
-  if (switcher) {
-    switcher.addEventListener('change', function () {
-      if (window.SurveyI18n) window.SurveyI18n.setLang(switcher.value);
-    });
-  }
-}
-
-function restoreStudyPhase() {
-  var langChosen = false;
-  var screeningPassed = false;
-  var consentPassed = false;
-  try {
-    langChosen = sessionStorage.getItem(LANGUAGE_CHOSEN_STORAGE_KEY) === '1';
-    screeningPassed = sessionStorage.getItem(SCREENING_PASS_STORAGE_KEY) === '1';
-    consentPassed = sessionStorage.getItem(CONSENT_PASS_STORAGE_KEY) === '1';
-  } catch (e) {}
-
-  if (!langChosen) {
-    try {
-      sessionStorage.removeItem(SCREENING_PASS_STORAGE_KEY);
-      sessionStorage.removeItem(CONSENT_PASS_STORAGE_KEY);
-    } catch (e) {}
-    applyUiLanguage();
-    return;
-  }
-
-  showLangSwitcher();
-  var langPhase = document.getElementById('language-phase');
-  if (langPhase) langPhase.classList.add('is-hidden');
-
-  var current = getSurveyLanguage();
-  document.querySelectorAll('.language-choice-btn').forEach(function (b) {
-    b.classList.toggle('is-selected', b.getAttribute('data-lang') === current);
-  });
-  var continueBtn = document.getElementById('language-continue-btn');
-  if (continueBtn) {
-    continueBtn.removeAttribute('disabled');
-    continueBtn.setAttribute('aria-disabled', 'false');
-  }
-
-  if (consentPassed) {
-    var screeningDone = document.getElementById('screening-phase');
-    var consentDone = document.getElementById('consent-phase');
-    var survey = document.getElementById('survey-container');
-    if (screeningDone) screeningDone.classList.add('is-hidden');
-    if (consentDone) consentDone.classList.add('is-hidden');
-    if (survey) survey.classList.remove('is-hidden');
-  } else if (screeningPassed) {
-    var screeningEl = document.getElementById('screening-phase');
-    var consentEl = document.getElementById('consent-phase');
-    if (screeningEl) screeningEl.classList.add('is-hidden');
-    if (consentEl) consentEl.classList.remove('is-hidden');
-    updateConsentContinueButton();
-  } else {
-    var screeningStart = document.getElementById('screening-phase');
-    if (screeningStart) screeningStart.classList.remove('is-hidden');
-  }
-  applyUiLanguage();
 }
 
 function bindRecordButtons() {
@@ -1136,7 +891,7 @@ function bindRecordButtons() {
           recorder.start();
         } catch (err) {
           console.error('[Recording]', err);
-          showError(uiT('errMic'));
+          showError('Microphone permission needed to record. Please allow mic access.');
           setRecordButtonIdle(qNum);
           applyRecordingLock(null, false);
           currentRecordingQ = null;
@@ -1155,14 +910,15 @@ function bindRecordButtons() {
 
 function boot() {
   initSupabase();
-  if (window.SurveyI18n && typeof window.SurveyI18n.initFromStorage === 'function') {
-    window.SurveyI18n.initFromStorage();
+  const screeningPhaseEl = document.getElementById('screening-phase');
+  if (screeningPhaseEl && !screeningPhaseEl.classList.contains('is-hidden')) {
+    try {
+      sessionStorage.removeItem(SCREENING_PASS_STORAGE_KEY);
+    } catch (e) {}
   }
-  bindLanguagePhase();
   bindScreeningRadios();
   bindScreeningProceedButton();
   updateScreeningProceedButton();
-  bindConsentPhase();
   const form = document.getElementById('research-survey');
   if (form) {
     form.addEventListener('submit', submitSurvey);
@@ -1171,7 +927,6 @@ function boot() {
   bindResponseModeRadios();
   bindRecordButtons();
   initResponseModes();
-  restoreStudyPhase();
 }
 
 window.submitSurvey = submitSurvey;
