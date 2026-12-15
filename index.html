@@ -183,10 +183,20 @@
     }
     .audio-controls {
       display: flex;
-      gap: 1.2em;
+      flex-wrap: wrap;
+      gap: 0.75em;
       align-items: center;
       flex: 1;
-      min-width: 200px;
+      min-width: 240px;
+    }
+    .audio-player:not([hidden]) {
+      display: block;
+      width: min(100%, 420px);
+      height: 40px;
+    }
+    .play-recording-btn {
+      background: #081E3F;
+      color: #fff;
     }
     button {
       background: #B6862C;
@@ -930,7 +940,8 @@
           <div class="response-card-actions">
             <button type="button" class="record-btn" data-q="1">Record answer</button>
             <div class="audio-controls">
-              <audio controls style="display:none;" class="audio-player" data-q="1"></audio>
+              <audio controls class="audio-player" data-q="1" preload="auto" hidden></audio>
+            <button type="button" class="play-recording-btn" data-q="1" hidden>Play recording</button>
             </div>
           </div>
           <p id="main_survey_q1_audio_status" class="main-survey-audio-status" hidden aria-live="polite"></p>
@@ -951,7 +962,8 @@
           <div class="response-card-actions">
             <button type="button" class="record-btn" data-q="2">Record answer</button>
             <div class="audio-controls">
-              <audio controls style="display:none;" class="audio-player" data-q="2"></audio>
+              <audio controls class="audio-player" data-q="2" preload="auto" hidden></audio>
+            <button type="button" class="play-recording-btn" data-q="2" hidden>Play recording</button>
             </div>
           </div>
           <p id="main_survey_q2_audio_status" class="main-survey-audio-status" hidden aria-live="polite"></p>
@@ -972,7 +984,8 @@
           <div class="response-card-actions">
             <button type="button" class="record-btn" data-q="3">Record answer</button>
             <div class="audio-controls">
-              <audio controls style="display:none;" class="audio-player" data-q="3"></audio>
+              <audio controls class="audio-player" data-q="3" preload="auto" hidden></audio>
+            <button type="button" class="play-recording-btn" data-q="3" hidden>Play recording</button>
             </div>
           </div>
           <p id="main_survey_q3_audio_status" class="main-survey-audio-status" hidden aria-live="polite"></p>
@@ -993,7 +1006,8 @@
           <div class="response-card-actions">
             <button type="button" class="record-btn" data-q="4">Record answer</button>
             <div class="audio-controls">
-              <audio controls style="display:none;" class="audio-player" data-q="4"></audio>
+              <audio controls class="audio-player" data-q="4" preload="auto" hidden></audio>
+            <button type="button" class="play-recording-btn" data-q="4" hidden>Play recording</button>
             </div>
           </div>
           <p id="main_survey_q4_audio_status" class="main-survey-audio-status" hidden aria-live="polite"></p>
@@ -1014,7 +1028,8 @@
           <div class="response-card-actions">
             <button type="button" class="record-btn" data-q="5">Record answer</button>
             <div class="audio-controls">
-              <audio controls style="display:none;" class="audio-player" data-q="5"></audio>
+              <audio controls class="audio-player" data-q="5" preload="auto" hidden></audio>
+            <button type="button" class="play-recording-btn" data-q="5" hidden>Play recording</button>
             </div>
           </div>
           <p id="main_survey_q5_audio_status" class="main-survey-audio-status" hidden aria-live="polite"></p>
@@ -1036,6 +1051,6 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/app.js?v=37"></script>
+<script src="js/app.js?v=38"></script>
 </body>
 </html>

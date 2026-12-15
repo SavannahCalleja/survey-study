@@ -53,10 +53,10 @@ let currentRecorder = null;
 const SCREENING_ROW_ID_KEY = 'research_survey_screening_row_id';
 
 /**
- * Audio pipeline (single source of truth — browser never waits on server text jobs):
+ * Audio pipeline (browser never sends answers to a cloud model):
  * 1) Browser uploads to Storage via `uploadParticipantAudio` → object key `survey/{participantId}_{questionSlug}_{timestamp}.ext`.
- * 2) Client writes the matching `*_url` column on `research_responses` (INSERT/UPDATE), without blocking the UI afterward.
- * 3) Optional: DB/Storage webhooks can run your Edge Function to fill text columns from those URLs.
+ * 2) Client writes the matching `*_url` column on `research_responses` (INSERT/UPDATE).
+ * 3) Typed answers stay in `text_q*`. Transcription runs locally on the researcher's machine, not in the cloud.
  */
 const AUDIO_STORAGE_BUCKET = 'voice-memos';
 const AUDIO_STORAGE_SURVEY_PREFIX = 'survey';
@@ -172,12 +172,7 @@ function clearQuestionAudio(q) {
   delete recordedBlobs['q' + q];
   mainSurveyUploadedAudioUrls[q] = '';
   setMainSurveyUploadStatus(q, 'clear');
-  const audio = document.querySelector('.audio-player[data-q="' + q + '"]');
-  if (audio) {
-    audio.pause();
-    audio.src = '';
-    audio.style.display = 'none';
-  }
+  hidePlayerUI(q);
   setRecordButtonIdle(q);
 }
 
@@ -575,10 +570,24 @@ function bindScreeningRadios() {
 
 function setPlayerUI(q, dataUrl) {
   const audio = document.querySelector('.audio-player[data-q="' + q + '"]');
-  if (dataUrl && audio) {
-    audio.src = dataUrl;
-    audio.style.display = 'inline';
+  const play = document.querySelector('.play-recording-btn[data-q="' + q + '"]');
+  if (!dataUrl || !audio) return;
+  audio.src = dataUrl;
+  audio.hidden = false;
+  audio.load();
+  if (play) play.hidden = false;
+}
+
+function hidePlayerUI(q) {
+  const audio = document.querySelector('.audio-player[data-q="' + q + '"]');
+  const play = document.querySelector('.play-recording-btn[data-q="' + q + '"]');
+  if (audio) {
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    audio.hidden = true;
   }
+  if (play) play.hidden = true;
 }
 
 function revokeAudioPreview(q) {
@@ -590,11 +599,12 @@ function revokeAudioPreview(q) {
 }
 
 function stopAllRecordings() {
-  if (currentRecorder) {
+  const recorder = currentRecorder;
+  if (recorder && recorder.state === 'recording') {
     try {
-      currentRecorder.stop();
+      recorder.stop();
     } catch (e) {}
-    currentRecorder = null;
+    return;
   }
   if (currentStream) {
     currentStream.getTracks().forEach(function (t) {
@@ -602,6 +612,7 @@ function stopAllRecordings() {
     });
     currentStream = null;
   }
+  currentRecorder = null;
   if (currentRecordingQ !== null) {
     setRecordButtonIdle(currentRecordingQ);
     applyRecordingLock(null, false);
@@ -838,10 +849,7 @@ async function submitSurvey(ev) {
   document.getElementById('research-survey').reset();
   syncPrimaryModalityOtherUI();
   initResponseModes();
-  document.querySelectorAll('.audio-player').forEach(function (a) {
-    a.style.display = 'none';
-    a.src = '';
-  });
+  for (let pq = 1; pq <= 5; pq++) hidePlayerUI(pq);
   submitBtn.disabled = false;
   submitBtn.textContent = submitLabelDefault;
 }
@@ -855,6 +863,20 @@ function bindScreeningProceedButton() {
   });
 }
 
+function bindPlayButtons() {
+  document.querySelectorAll('.play-recording-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const audio = document.querySelector('.audio-player[data-q="' + btn.getAttribute('data-q') + '"]');
+      if (!audio || !audio.src) return;
+      audio.hidden = false;
+      audio.currentTime = 0;
+      audio.play().catch(function () {
+        showError('Use the play bar next to Play recording to hear your answer.');
+      });
+    });
+  });
+}
+
 function bindRecordButtons() {
   for (let q = 1; q <= 5; q++) {
     (function (qNum) {
@@ -863,8 +885,7 @@ function bindRecordButtons() {
       btn.addEventListener('click', async function () {
         if (getResponseMode(qNum) !== 'audio') return;
         if (currentRecorder && currentRecordingQ === qNum) {
-          currentRecorder.stop();
-          stopRecording();
+          if (currentRecorder.state === 'recording') currentRecorder.stop();
           return;
         }
         stopRecording();
@@ -881,6 +902,20 @@ function bindRecordButtons() {
           };
           recorder.onstop = function () {
             const blob = buildAudioBlobFromChunks(chunks, recorder);
+            if (currentStream) {
+              currentStream.getTracks().forEach(function (t) {
+                t.stop();
+              });
+              currentStream = null;
+            }
+            currentRecorder = null;
+            currentRecordingQ = null;
+            setRecordButtonIdle(qNum);
+            applyRecordingLock(null, false);
+            if (!blob || !blob.size) {
+              showError('That recording was empty. Please record again and speak for a few seconds.');
+              return;
+            }
             recordedBlobs['q' + qNum] = blob;
             revokeAudioPreview(qNum);
             const objectUrl = URL.createObjectURL(blob);
@@ -888,7 +923,7 @@ function bindRecordButtons() {
             setPlayerUI(qNum, objectUrl);
             runMainSurveyUploadAfterStop(qNum, blob);
           };
-          recorder.start();
+          recorder.start(250);
         } catch (err) {
           console.error('[Recording]', err);
           showError('Microphone permission needed to record. Please allow mic access.');
@@ -926,6 +961,7 @@ function boot() {
   bindPrimaryModalityUI();
   bindResponseModeRadios();
   bindRecordButtons();
+  bindPlayButtons();
   initResponseModes();
 }
 
