@@ -774,7 +774,7 @@
       <!-- research_responses screening columns (must match js/app.js): screening_age, screening_ten_years, screening_noninjury_break, screening_pause_count, screening_current_min, screening_q3_detail_mode, screening_q4_detail_mode, screening_q3_reason, screening_q4_reason, screening_q3_audio_url, screening_q4_audio_url, q3_reason, q4_reason -->
 
       <fieldset class="screening-question">
-        <legend class="screening-question__legend">1. Are you between 18 and 85 years of age?</legend>
+        <legend class="screening-question__legend">1. Are you between 25 and 85 years of age?</legend>
         <div class="screening-question__options">
           <label class="screening-option"><input type="radio" name="screen_age" value="yes"> <span>Yes</span></label>
           <label class="screening-option"><input type="radio" name="screen_age" value="no"> <span>No</span></label>
@@ -845,7 +845,7 @@
     <div class="demographics-grid">
       <div class="field-block">
         <label for="age">Age</label>
-        <input type="number" id="age" name="age" min="10" max="120" step="1" required>
+        <input type="number" id="age" name="age" min="25" max="85" step="1" required>
       </div>
       <div class="field-block">
         <label for="bio_sex">Biological Sex</label>

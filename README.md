@@ -20,7 +20,7 @@ Participants provide narratives through either written text or voice recording (
 Eligibility is determined by five Yes/No screening questions. Participants continue to the main survey only if they meet all of the following:
 
 Inclusion (must answer Yes):
-* Age between 18 and 85 years.
+* Age between 25 and 85 years.
 * Currently engaged in regular exercise, defined as an average of at least 3 days per week for a minimum of 30 minutes per session, excluding leisure-based or very low-intensity movement.
 * Currently train at least 3 days per week and at least 30 minutes per session on average.
 
