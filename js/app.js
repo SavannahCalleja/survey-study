@@ -125,6 +125,8 @@ function storageContentTypeForBlob(blob) {
 
 /** Set when eligibility is passed; submitSurvey requires this so the main form cannot be sent without screening. */
 const SCREENING_PASS_STORAGE_KEY = 'research_survey_screening_passed';
+/** Set only after the participant approves the informational letter. */
+const CONSENT_STORAGE_KEY = 'research_survey_consent_approved';
 
 function initSupabase() {
   if (!window.supabase || typeof window.supabase.createClient !== 'function') {
@@ -345,11 +347,97 @@ function showSubmissionSuccessView() {
   const success = document.getElementById('success-screen');
   const phase = document.getElementById('screening-phase');
   const ineligible = document.getElementById('screening-ineligible');
+  const consent = document.getElementById('consent-phase');
+  const declined = document.getElementById('consent-declined');
   if (survey) survey.classList.add('is-hidden');
   if (success) success.classList.add('is-visible');
   if (phase) phase.classList.add('is-hidden');
+  if (consent) consent.classList.add('is-hidden');
+  if (declined) declined.classList.remove('is-visible');
   if (ineligible) ineligible.classList.remove('is-visible');
   window.scrollTo(0, 0);
+}
+
+function consentApproved() {
+  try {
+    return sessionStorage.getItem(CONSENT_STORAGE_KEY) === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+function consentDecision() {
+  const approve = document.getElementById('consent-approve');
+  const decline = document.getElementById('consent-decline');
+  if (approve && approve.checked) return 'approve';
+  if (decline && decline.checked) return 'decline';
+  return null;
+}
+
+function updateConsentContinueButton() {
+  const btn = document.getElementById('consent-continue-btn');
+  if (!btn) return;
+  const chosen = !!consentDecision();
+  if (chosen) {
+    btn.removeAttribute('disabled');
+    btn.setAttribute('aria-disabled', 'false');
+  } else {
+    btn.disabled = true;
+    btn.setAttribute('aria-disabled', 'true');
+  }
+}
+
+function showScreeningAfterConsent() {
+  try {
+    sessionStorage.setItem(CONSENT_STORAGE_KEY, '1');
+    sessionStorage.removeItem(SCREENING_PASS_STORAGE_KEY);
+  } catch (e) {}
+  const consent = document.getElementById('consent-phase');
+  const declined = document.getElementById('consent-declined');
+  const phase = document.getElementById('screening-phase');
+  const survey = document.getElementById('survey-container');
+  if (consent) consent.classList.add('is-hidden');
+  if (declined) declined.classList.remove('is-visible');
+  if (survey) survey.classList.add('is-hidden');
+  if (phase) phase.classList.remove('is-hidden');
+  window.scrollTo(0, 0);
+}
+
+function showConsentDeclined() {
+  try {
+    sessionStorage.removeItem(CONSENT_STORAGE_KEY);
+    sessionStorage.removeItem(SCREENING_PASS_STORAGE_KEY);
+  } catch (e) {}
+  const consent = document.getElementById('consent-phase');
+  const declined = document.getElementById('consent-declined');
+  const phase = document.getElementById('screening-phase');
+  const survey = document.getElementById('survey-container');
+  if (consent) consent.classList.add('is-hidden');
+  if (phase) phase.classList.add('is-hidden');
+  if (survey) survey.classList.add('is-hidden');
+  if (declined) declined.classList.add('is-visible');
+  window.scrollTo(0, 0);
+}
+
+function bindConsentChoice() {
+  const approve = document.getElementById('consent-approve');
+  const decline = document.getElementById('consent-decline');
+  const btn = document.getElementById('consent-continue-btn');
+  if (!approve || !decline || !btn) return;
+  approve.addEventListener('change', function () {
+    if (approve.checked) decline.checked = false;
+    updateConsentContinueButton();
+  });
+  decline.addEventListener('change', function () {
+    if (decline.checked) approve.checked = false;
+    updateConsentContinueButton();
+  });
+  btn.addEventListener('click', function () {
+    const decision = consentDecision();
+    if (decision === 'approve') showScreeningAfterConsent();
+    else if (decision === 'decline') showConsentDeclined();
+  });
+  updateConsentContinueButton();
 }
 
 const SCREENING_NAMES = [
@@ -460,6 +548,7 @@ function updateScreeningProceedButton() {
 }
 
 async function onScreeningChange() {
+  if (!consentApproved()) return;
   if (screeningHardIneligible()) {
     await showScreeningIneligible();
     return;
@@ -546,6 +635,7 @@ async function showScreeningIneligible() {
 }
 
 function showSurveyAfterScreening() {
+  if (!consentApproved()) return;
   try {
     sessionStorage.setItem(SCREENING_PASS_STORAGE_KEY, '1');
   } catch (e) {}
@@ -684,6 +774,10 @@ async function submitSurvey(ev) {
   try {
     screeningPassed = sessionStorage.getItem(SCREENING_PASS_STORAGE_KEY) === '1';
   } catch (e) {}
+  if (!consentApproved()) {
+    showError('You must approve the informational letter before you can submit this survey.');
+    return;
+  }
   if (!screeningPassed) {
     showError('You must complete the eligibility screening and qualify before you can submit this survey.');
     return;
@@ -953,12 +1047,11 @@ function bindRecordButtons() {
 
 function boot() {
   initSupabase();
-  const screeningPhaseEl = document.getElementById('screening-phase');
-  if (screeningPhaseEl && !screeningPhaseEl.classList.contains('is-hidden')) {
-    try {
-      sessionStorage.removeItem(SCREENING_PASS_STORAGE_KEY);
-    } catch (e) {}
-  }
+  try {
+    sessionStorage.removeItem(SCREENING_PASS_STORAGE_KEY);
+    sessionStorage.removeItem(CONSENT_STORAGE_KEY);
+  } catch (e) {}
+  bindConsentChoice();
   bindScreeningRadios();
   bindScreeningProceedButton();
   updateScreeningProceedButton();

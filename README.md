@@ -17,6 +17,8 @@ Participants provide narratives through either written text or voice recording (
 ---
 
 ## Participant Eligibility
+The survey opens with the informational letter. A participant who approves it continues to eligibility screening. A participant who does not approve stops there and does not see the screening questions.
+
 Eligibility is determined by five Yes/No screening questions. Participants continue to the main survey only if they meet all of the following:
 
 Inclusion (must answer Yes):
