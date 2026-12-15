@@ -98,8 +98,9 @@ function createAudioMediaRecorder(stream) {
 }
 
 function buildAudioBlobFromChunks(chunks, recorder) {
-  var t = recorder && recorder.mimeType ? recorder.mimeType : 'audio/webm';
-  return new Blob(chunks, { type: t });
+  var recorded = recorder && recorder.mimeType ? recorder.mimeType : 'audio/webm';
+  var base = String(recorded).split(';')[0] || 'audio/webm';
+  return new Blob(chunks, { type: base });
 }
 
 /** Same entry point main survey and screening use to start a MediaRecorder with a supported codec. */
@@ -569,80 +570,6 @@ function bindScreeningRadios() {
   });
 }
 
-function encodeWav(sampleChunks, sampleRate) {
-  var length = 0;
-  var c;
-  for (c = 0; c < sampleChunks.length; c++) length += sampleChunks[c].length;
-  var buffer = new ArrayBuffer(44 + length * 2);
-  var view = new DataView(buffer);
-  function writeString(offset, text) {
-    var n;
-    for (n = 0; n < text.length; n++) view.setUint8(offset + n, text.charCodeAt(n));
-  }
-  writeString(0, 'RIFF');
-  view.setUint32(4, 36 + length * 2, true);
-  writeString(8, 'WAVE');
-  writeString(12, 'fmt ');
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeString(36, 'data');
-  view.setUint32(40, length * 2, true);
-  var offset = 44;
-  var peak = 0;
-  for (c = 0; c < sampleChunks.length; c++) {
-    var chunk = sampleChunks[c];
-    var s;
-    for (s = 0; s < chunk.length; s++) {
-      var sample = Math.max(-1, Math.min(1, chunk[s]));
-      var abs = sample < 0 ? -sample : sample;
-      if (abs > peak) peak = abs;
-      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
-      offset += 2;
-    }
-  }
-  var blob = new Blob([view], { type: 'audio/wav' });
-  blob.peak = peak;
-  return blob;
-}
-
-function startWavRecorder(stream, context) {
-  var source = context.createMediaStreamSource(stream);
-  var processor = context.createScriptProcessor(4096, 1, 1);
-  var silent = context.createGain();
-  silent.gain.value = 0;
-  var samples = [];
-  var stopped = false;
-  processor.onaudioprocess = function (event) {
-    if (stopped) return;
-    samples.push(new Float32Array(event.inputBuffer.getChannelData(0)));
-  };
-  source.connect(processor);
-  processor.connect(silent);
-  silent.connect(context.destination);
-  var recorder = {
-    state: 'recording',
-    onstop: null,
-    blob: null,
-    stop: function () {
-      if (stopped) return;
-      stopped = true;
-      recorder.state = 'inactive';
-      try { processor.disconnect(); } catch (e) {}
-      try { source.disconnect(); } catch (e) {}
-      try { silent.disconnect(); } catch (e) {}
-      recorder.blob = encodeWav(samples, context.sampleRate || 48000);
-      context.close().catch(function () {});
-      if (typeof recorder.onstop === 'function') recorder.onstop();
-    },
-  };
-  return recorder;
-}
-
 function setPlayerUI(q, dataUrl) {
   const audio = document.querySelector('.audio-player[data-q="' + q + '"]');
   const play = document.querySelector('.play-recording-btn[data-q="' + q + '"]');
@@ -946,6 +873,8 @@ function bindPlayButtons() {
       const audio = document.querySelector('.audio-player[data-q="' + btn.getAttribute('data-q') + '"]');
       if (!audio || !audio.src) return;
       audio.hidden = false;
+      audio.muted = false;
+      audio.volume = 1;
       audio.currentTime = 0;
       audio.play().catch(function () {
         showError('Use the play bar next to Play recording to hear your answer.');
@@ -968,24 +897,19 @@ function bindRecordButtons() {
         stopRecording();
         setRecordButtonActive(qNum);
         applyRecordingLock(qNum, true);
-        var AudioCtx = window.AudioContext || window.webkitAudioContext;
-        var context = AudioCtx ? new AudioCtx() : null;
-        if (context) {
-          try { await context.resume(); } catch (e) {}
-        }
         try {
-          currentStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          const recorder = context ? startWavRecorder(currentStream, context) : startRecording(currentStream);
+          currentStream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          });
+          const chunks = [];
+          const recorder = startRecording(currentStream);
           currentRecorder = recorder;
           currentRecordingQ = qNum;
-          if (!context) {
-            recorder.ondataavailable = function (e) {
-              recorder._chunks = recorder._chunks || [];
-              if (e.data.size) recorder._chunks.push(e.data);
-            };
-          }
+          recorder.ondataavailable = function (e) {
+            if (e.data && e.data.size) chunks.push(e.data);
+          };
           recorder.onstop = function () {
-            const blob = context ? recorder.blob : buildAudioBlobFromChunks(recorder._chunks || [], recorder);
+            const blob = buildAudioBlobFromChunks(chunks, recorder);
             if (currentStream) {
               currentStream.getTracks().forEach(function (t) {
                 t.stop();
@@ -996,7 +920,7 @@ function bindRecordButtons() {
             currentRecordingQ = null;
             setRecordButtonIdle(qNum);
             applyRecordingLock(null, false);
-            if (!blob || !blob.size || (context && !(blob.peak > 0.005))) {
+            if (!blob || blob.size < 1000) {
               showError('No voice was captured. Allow the microphone, then record again and speak for a few seconds.');
               return;
             }
@@ -1007,7 +931,7 @@ function bindRecordButtons() {
             setPlayerUI(qNum, objectUrl);
             runMainSurveyUploadAfterStop(qNum, blob);
           };
-          if (!context) recorder.start();
+          recorder.start();
         } catch (err) {
           console.error('[Recording]', err);
           showError('Microphone permission needed to record. Please allow mic access.');
